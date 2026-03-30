@@ -1,0 +1,80 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Typing Indicator</title>
+  <style>
+    body { font-family: monospace; background: #1a1b26;
+           color: #c0caf5; display:flex; justify-content:center; padding:40px; }
+    .chat { width: 420px; }
+    .box  { background: #16161e; border: 1px solid #2a2a3e;
+            border-radius: 12px; padding: 20px; height: 280px;
+            overflow-y: auto; margin-bottom: 10px; }
+    .indicator { height: 26px; color: #7aa2f7; font-size: 13px; }
+    .dots { animation: pulse 1.2s infinite; display:inline-block; }
+    @keyframes pulse { 0%,100%{opacity:.2} 50%{opacity:1} }
+    input { width:100%; padding:12px; background:#16161e;
+            border:1px solid #2a2a3e; border-radius:8px;
+            color:#c0caf5; font-family:monospace; font-size:14px; }
+    .msg  { margin-bottom:8px; padding:8px 12px;
+            background:#24283b; border-radius:8px; font-size:13px; }
+    .status { font-size:11px; color:#565f89; margin-bottom:8px; }
+  </style>
+</head>
+<body>
+<div class="chat">
+  <p class="status" id="status">Connecting...</p>
+  <div class="box" id="messages"></div>
+  <div class="indicator" id="indicator"></div>
+  <input id="input" placeholder="Type here — open in 2 tabs to test!" />
+</div>
+<script>
+  const ws = new WebSocket('ws://localhost:8765');
+  const input = document.getElementById('input');
+  const indicator = document.getElementById('indicator');
+  const messages = document.getElementById('messages');
+
+  let typingTimeout;
+
+  ws.onopen = () => {
+    document.getElementById('status').textContent = '🟢 Connected';
+  };
+
+  ws.onmessage = ({ data }) => {
+    const msg = JSON.parse(data);
+
+    if (msg.type === 'typing') {
+      indicator.innerHTML = msg.isTyping
+        ? 'Someone is typing <span class="dots">●●●</span>'
+        : '';
+    }
+    if (msg.type === 'message') {
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.textContent = '💬 ' + msg.text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+      indicator.innerHTML = '';
+    }
+  };
+
+  // Every keystroke → send typing event
+  input.addEventListener('input', () => {
+    ws.send(JSON.stringify({ type: 'typing', isTyping: true }));
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+      ws.send(JSON.stringify({ type: 'typing', isTyping: false }));
+    }, 2000);
+  });
+
+  // Enter key → send message
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && input.value.trim()) {
+      ws.send(JSON.stringify({ type: 'message', text: input.value }));
+      input.value = '';
+      clearTimeout(typingTimeout);
+    }
+  });
+</script>
+</body>
+</html>
