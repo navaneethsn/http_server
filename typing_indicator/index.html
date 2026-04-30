@@ -19,62 +19,98 @@
     .msg  { margin-bottom:8px; padding:8px 12px;
             background:#24283b; border-radius:8px; font-size:13px; }
     .status { font-size:11px; color:#565f89; margin-bottom:8px; }
+
+    /* Join screen styles */
+    #join-screen { display:flex; flex-direction:column; gap:10px; }
+    #join-screen input { margin:0; }
+    #join-screen button { padding:12px; background:#7aa2f7;
+            border:none; border-radius:8px; color:#1a1b26;
+            font-family:monospace; font-size:14px; cursor:pointer; }
+    #chat-screen { display:none; }
   </style>
 </head>
 <body>
 <div class="chat">
-  <p class="status" id="status">Connecting...</p>
-  <div class="box" id="messages"></div>
-  <div class="indicator" id="indicator"></div>
-  <input id="input" placeholder="Type here — open in 2 tabs to test!" />
+
+  <!-- JOIN SCREEN -->
+  <div id="join-screen">
+    <p class="status">Enter a nickname to join</p>
+    <input id="nickname-input" placeholder="Your nickname..." />
+    <button onclick="joinChat()">Join Chat</button>
+  </div>
+
+  <!-- CHAT SCREEN (hidden until joined) -->
+  <div id="chat-screen">
+    <p class="status" id="status">Connecting...</p>
+    <div class="box" id="messages"></div>
+    <div class="indicator" id="indicator"></div>
+    <input id="input" placeholder="Type a message..." />
+  </div>
+
 </div>
 <script>
-  const ws = new WebSocket('ws://localhost:8765');
-  const input = document.getElementById('input');
-  const indicator = document.getElementById('indicator');
-  const messages = document.getElementById('messages');
-
+  let ws;
+  let nickname = '';
   let typingTimeout;
 
-  ws.onopen = () => {
-    document.getElementById('status').textContent = '🟢 Connected';
-  };
+  function joinChat() {
+    nickname = document.getElementById('nickname-input').value.trim();
+    if (!nickname) return;
 
-  ws.onmessage = ({ data }) => {
-    const msg = JSON.parse(data);
+    // Switch screens
+    document.getElementById('join-screen').style.display = 'none';
+    document.getElementById('chat-screen').style.display = 'block';
 
-    if (msg.type === 'typing') {
-      indicator.innerHTML = msg.isTyping
-        ? 'Someone is typing <span class="dots">●●●</span>'
-        : '';
-    }
-    if (msg.type === 'message') {
-      const div = document.createElement('div');
-      div.className = 'msg';
-      div.textContent = '💬 ' + msg.text;
-      messages.appendChild(div);
-      messages.scrollTop = messages.scrollHeight;
-      indicator.innerHTML = '';
-    }
-  };
+    // NOW create the WebSocket connection
+    ws = new WebSocket('ws://localhost:8765');
 
-  // Every keystroke → send typing event
-  input.addEventListener('input', () => {
-    ws.send(JSON.stringify({ type: 'typing', isTyping: true }));
-    clearTimeout(typingTimeout);
-    typingTimeout = setTimeout(() => {
-      ws.send(JSON.stringify({ type: 'typing', isTyping: false }));
-    }, 2000);
-  });
+    const input = document.getElementById('input');
+    const indicator = document.getElementById('indicator');
+    const messages = document.getElementById('messages');
 
-  // Enter key → send message
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && input.value.trim()) {
-      ws.send(JSON.stringify({ type: 'message', text: input.value }));
-      input.value = '';
+    ws.onopen = () => {
+      document.getElementById('status').textContent = '🟢 Connected as ' + nickname;
+    };
+
+    ws.onmessage = ({ data }) => {
+      const msg = JSON.parse(data);
+
+      if (msg.type === 'typing') {
+        indicator.innerHTML = msg.isTyping
+          ? `<span class="dots">●●●</span> ${msg.nickname} is typing...`  // ← nickname now shown
+          : '';
+      }
+      if (msg.type === 'message') {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        div.textContent = `${msg.nickname}: ${msg.text}`;  // ← nickname shown in message
+        messages.appendChild(div);
+        messages.scrollTop = messages.scrollHeight;
+        indicator.innerHTML = '';
+      }
+    };
+
+    input.addEventListener('input', () => {
+      ws.send(JSON.stringify({ type: 'typing', isTyping: true, nickname }));  // ← nickname included
       clearTimeout(typingTimeout);
-    }
-  });
+      typingTimeout = setTimeout(() => {
+        ws.send(JSON.stringify({ type: 'typing', isTyping: false, nickname }));
+      }, 2000);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && input.value.trim()) {
+        ws.send(JSON.stringify({ type: 'message', text: input.value, nickname }));  // ← nickname included
+        input.value = '';
+        clearTimeout(typingTimeout);
+      }
+    });
+
+    // Allow Enter key on nickname input too
+    document.getElementById('nickname-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinChat();
+    });
+  }
 </script>
 </body>
 </html>
